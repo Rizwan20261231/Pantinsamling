@@ -1,0 +1,69 @@
+<!doctype html><html lang="sv"><head><meta name="MSRAI_Label_c3feb43e-95d4-42a1-ae97-85d136991a95_AI_Disclosure" content="Made with AI"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pantinsamling</title><style>:root{font-family:system-ui,-apple-system,sans-serif;color-scheme:light dark}body{margin:0;background:#eef5f0;color:#173c2a}main{max-width:900px;margin:auto;padding:28px 16px}header{background:#176c47;color:white;padding:30px;border-radius:20px}h1{margin:0;font-size:clamp(28px,5vw,42px)}.sub{opacity:.9}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin:20px 0}.card{background:white;border-radius:16px;padding:22px;box-shadow:0 4px 20px #183d2810}.label{color:#567263;font-size:14px}.value{font-size:clamp(28px,6vw,42px);font-weight:800;margin-top:7px}.panel{background:white;padding:22px;border-radius:16px}canvas{width:100%;height:310px;display:block}button{background:#176c47;color:white;border:0;border-radius:9px;padding:10px 16px;cursor:pointer}#status{font-size:14px;margin:14px 0;line-height:1.5}footer{font-size:12px;color:#567263;margin-top:20px}body{color:#173c2a}@media(prefers-color-scheme:dark){body{background:#11241b;color:#e7f5ec}.card,.panel{background:#203a2b}.label,footer{color:#bbd0c1}}</style></head><body><main><header><h1>♻️ Vår pantinsamling</h1><p class="sub">Aktuella siffror från publicerad CSV i Google Kalkylark</p></header><section class="cards"><div class="card"><div class="label">Totalt insamlat</div><div class="value" id="total">...</div></div><div class="card"><div class="label">Månader med pant</div><div class="value" id="count">...</div></div></section><section class="panel"><h2>Insamlat per månad</h2><canvas id="chart" role="img" aria-label="Diagram över pantinsamling"></canvas><p id="status" aria-live="polite">Hämtar data...</p><details id="debugbox"><summary>Visa felsökningsdata</summary><pre id="debug" style="white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px"></pre></details><button type="button" id="reload">Uppdatera nu</button><p><label for="csvfile">Testa med nedladdad CSV-fil:</label> <input id="csvfile" type="file" accept=".csv,text/csv"></p></section><footer>Data hämtas när sidan öppnas och vid manuell uppdatering. Observera att Google kan fördröja publicerade ändringar.</footer></main><script>
+(()=>{'use strict';const sheet='1pOgwHwOyF_R5iZAs8R3Nz58IvN3GyU7wq8ehnFHXgj8',gid='1379665285';let current=[];const $=id=>document.getElementById(id);const sv=new Intl.NumberFormat('sv-SE',{maximumFractionDigits:0});function num(x){if(typeof x==='number')return x;if(x==null)return NaN;let s=String(x).replace(/\s|\u00a0|kr/gi,'').replace(',','.');return /^-?\d+(\.\d+)?$/.test(s)?Number(s):NaN}function date(x){if(x instanceof Date)return x;if(x&&typeof x==='object'&&x.v!==undefined)x=x.v;if(typeof x==='string'){let m=x.match(/^Date\((\d+),(\d+),(\d+)/);if(m)return new Date(+m[1],+m[2],+m[3]);let d=new Date(x);if(!isNaN(d))return d}return null}function draw(points){let c=$('chart'),ctx=c.getContext('2d');let width=c.clientWidth||700,height=310,ratio=window.devicePixelRatio||1;c.width=width*ratio;c.height=height*ratio;ctx.scale(ratio,ratio);ctx.clearRect(0,0,width,height);if(!points.length)return;let pad={l:60,r:15,t:20,b:50},w=width-pad.l-pad.r,h=height-pad.t-pad.b,max=Math.max(1,...points.map(p=>p.y));ctx.font='12px system-ui';ctx.strokeStyle='#a9c3b3';ctx.fillStyle='#587465';ctx.lineWidth=1;for(let i=0;i<=4;i++){let y=pad.t+h-i*h/4;ctx.beginPath();ctx.moveTo(pad.l,y);ctx.lineTo(width-pad.r,y);ctx.stroke();ctx.fillText(sv.format(max*i/4),4,y+4)}ctx.beginPath();points.forEach((p,i)=>{let x=pad.l+(points.length===1?w/2:i*w/(points.length-1)),y=pad.t+h-p.y/max*h;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.strokeStyle='#15985d';ctx.lineWidth=3;ctx.stroke();ctx.fillStyle='#15985d';points.forEach((p,i)=>{let x=pad.l+(points.length===1?w/2:i*w/(points.length-1)),y=pad.t+h-p.y/max*h;ctx.beginPath();ctx.arc(x,y,3,0,Math.PI*2);ctx.fill()});ctx.fillStyle='#587465';ctx.fillText(points[0].label,pad.l,height-20);if(points.length>1){let label=points[points.length-1].label;ctx.fillText(label,Math.max(pad.l,width-pad.r-ctx.measureText(label).width),height-20)}}function receive(res){
+ if(res.status==='error')throw Error((res.errors||[]).map(e=>e.message).join('; ')||'Google kunde inte läsa kalkylarket');
+ const t=res.table||{}, cols=t.cols||[];
+ const rows=(t.rows||[]).map(r=>(r.c||[]).map(c=>c?(c.f??c.v):null));
+ if(rows.length<21)throw Error('Kunde inte läsa rad 21. Kontrollera att rad 21 innehåller totalsummor och att bladet är publicerat.');
+ const months=['januari','februari','mars','april','maj','juni','juli','augusti','september','oktober','november','december'];
+ const monthNum=v=>{let s=String(v??'').trim().toLowerCase().replace(/\./g,'');let i=months.findIndex(m=>m===s||(s.length>=3&&m.startsWith(s)));if(i>=0)return i+1;let abbrev=s.match(/^(jan|feb|mar|apr|maj|jun|jul|aug|sep|okt|nov|dec)/);if(abbrev){let k=months.findIndex(m=>m.startsWith(abbrev[1]));if(k>=0)return k+1}let n=Number(s);return Number.isInteger(n)&&n>=1&&n<=12?n:NaN};
+ const yearNum=v=>{let m=String(v??'').trim().match(/(?:^|\D)(19\d{2}|20\d{2})(?:$|\D)/);return m?Number(m[1]):null};
+ const yearRow=rows[0],monthRow=rows[1],totalRow=rows[20];
+ $('debug').textContent='Antal rader: '+rows.length+'; antal kolumner: '+cols.length+'\nRad 1 (år): '+JSON.stringify(yearRow)+'\nRad 2 (månad): '+JSON.stringify(monthRow)+'\nRad 21 (subtotal): '+JSON.stringify(totalRow);
+ let currentYear=null,points=[];
+ for(let j=0;j<cols.length;j++){
+  let year=yearNum(yearRow[j]);if(year!==null)currentYear=year;
+  let month=monthNum(monthRow[j]);if(!Number.isFinite(month))continue;
+  let val=num(totalRow[j]);if(!Number.isFinite(val))continue;
+  points.push({y:val,label:months[month-1].slice(0,3)+' '+(currentYear??''),year:currentYear,month});
+ }
+ if(!points.length)throw Error('Inga månadsbelopp hittades. Öppna Visa felsökningsdata och kontrollera rad 2 och 21.');
+ current=points;
+ $('total').textContent=sv.format(points.reduce((sum,p)=>sum+p.y,0))+' kr';
+ $('count').textContent=sv.format(points.length);
+ $('status').textContent='Uppdaterat: '+new Date().toLocaleString('sv-SE')+'. Läser månader från rad 2 och belopp från rad 21. Första månaden: '+points[0].label+' = '+sv.format(points[0].y)+' kr.'+(points.some(p=>p.year===null)?' Vissa årtal saknas i rad 1.':'');
+ draw(current);
+}
+function parseCSV(text){
+ const rows=[];let row=[],field='',quoted=false;
+ text=text.replace(/^\uFEFF/,'');
+ for(let i=0;i<text.length;i++){
+  let ch=text[i];
+  if(quoted){if(ch==='"'&&text[i+1]==='"'){field+='"';i++}else if(ch==='"'){quoted=false}else field+=ch}
+  else if(ch==='"'){quoted=true}
+  else if(ch===','){row.push(field);field=''}
+  else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(field);rows.push(row);row=[];field=''}
+  else field+=ch;
+ }
+ if(field!==''||row.length){row.push(field);rows.push(row)}
+ return rows;
+}
+function fromCSV(text){
+ let rows=parseCSV(text);
+ if(rows.length<21)throw Error('CSV innehåller '+rows.length+' rader. Minst 21 behövs.');
+ let maxCols=Math.max(...rows.map(r=>r.length));
+ let response={status:'ok',table:{cols:Array.from({length:maxCols},(_,i)=>({label:'Kolumn '+(i+1)})),rows:rows.map(row=>({c:Array.from({length:maxCols},(_,i)=>({v:row[i]??null}))}))}};
+ receive(response);
+}
+async function load(){
+ $('status').textContent='Hämtar publicerad CSV...';
+ const url='https://docs.google.com/spreadsheets/d/e/2PACX-1vQAtKhE_L89RxlN9Ne7xhvwDjgVjUqjDuyP1gTCvQLWljcaccOdikc9-pUZASvitt4Pbfn-7OSYbgv9/pub?gid=1379665285&single=true&output=csv&v='+Date.now();
+ try{
+  let r=await fetch(url,{cache:'no-store'});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  let text=await r.text();
+  if(/^\s*</.test(text))throw Error('Google returnerade HTML i stället för CSV');
+  fromCSV(text);
+ }catch(e){$('status').textContent='Kunde inte läsa den publicerade CSV-länken: '+e.message+'. Om du öppnar filen lokalt kan webbläsaren blockera hämtningen. Ladda ner CSV-filen och välj den nedan för att kontrollera innehållet.'}
+}
+function fallback(csvError){
+ const sheet='1pOgwHwOyF_R5iZAs8R3Nz58IvN3GyU7wq8ehnFHXgj8',gid='1379665285';
+ let callback='pantCallback_'+Date.now(),script=document.createElement('script'),done=false;
+ let timer=setTimeout(()=>fail('Ingen respons från Google.'),12000);
+ function clean(){clearTimeout(timer);script.remove();delete window[callback]}
+ function fail(msg){if(done)return;done=true;clean();$('status').textContent='CSV-inläsning misslyckades ('+csvError+'). Alternativ anslutning misslyckades ('+msg+').'}
+ window[callback]=res=>{if(done)return;done=true;clean();try{receive(res)}catch(e){$('status').textContent='CSV-fel: '+csvError+'. Alternativ data gav: '+e.message}};
+ script.onerror=()=>fail('Kunde inte ansluta till Google Kalkylark');
+ script.src='https://docs.google.com/spreadsheets/d/'+sheet+'/gviz/tq?gid='+gid+'&headers=0&tqx='+encodeURIComponent('out:json;responseHandler:'+callback)+'&v='+Date.now();document.head.appendChild(script);
+}
+$('reload').addEventListener('click',load);$('csvfile').addEventListener('change',async e=>{let f=e.target.files?.[0];if(!f)return;try{fromCSV(await f.text())}catch(err){$('status').textContent='Fel i vald CSV-fil: '+err.message}});window.addEventListener('resize',()=>draw(current));load()})();
+</script></body></html>
